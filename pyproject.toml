@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "thirteen-week-cash"
+version = "1.0.0"
+description = "A transparent 13-week liquidity model for a synthetic PE-backed distributor"
+requires-python = ">=3.9"
+license = {text = "MIT"}
+authors = [{name = "Brendan Connor"}]
+dependencies = ["numpy>=1.26,<3", "pandas>=2.2,<3", "streamlit>=1.40,<2", "openpyxl>=3.1,<4", "XlsxWriter>=3.2,<4"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8,<9", "pytest-cov>=5,<7", "ruff>=0.9,<1", "playwright>=1.49,<2"]
+
+[project.scripts]
+cashflow = "cashflow.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["cashflow*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test*.py"]
+addopts = "--cov=cashflow --cov-report=term-missing --cov-fail-under=85"
+
+[tool.ruff]
+line-length = 110

@@ -1,0 +1,24 @@
+{
+  "project": "thirteen-week-cash",
+  "purpose": "Synthetic public-safe AI finance consulting portfolio demonstration",
+  "updated": "2026-12-04",
+  "delivery": "Local repository prepared; runtime verification limitations documented",
+  "authority": "Build and test locally only. Do not push or publish.",
+  "deliverables": ["README.md", "app.py", "cashflow", "examples", "docs", "tests", ".github/workflows/ci.yml", "LICENSE"],
+  "evidence": ["docs/Verification.md", "docs/Cash Outlook.png", "docs/Stress Case.png"],
+  "verified": {
+    "core_tests_passed": 60,
+    "streamlit_test_modules_skipped": 1,
+    "csv_xlsx_parity": true,
+    "eight_scenarios_reconciled": true,
+    "cli_forecast_and_weekly_close": true,
+    "workbook_render_and_formula_checks": true,
+    "remote_configured": false,
+    "published": false
+  },
+  "remaining_verification": [
+    "Install declared dependencies and run Streamlit AppTest and Ruff in a network-enabled environment",
+    "Launch the Streamlit app and capture the live dashboard when a browser runtime is available"
+  ],
+  "next_authorized_step": "Run dependency-enabled local verification. No push or publication is authorized."
+}
