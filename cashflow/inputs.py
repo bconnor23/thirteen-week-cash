@@ -1,5 +1,6 @@
 """Strict, shared CSV/XLSX contracts. Amounts are USD, dates are ISO local dates."""
 from dataclasses import dataclass
+from datetime import date
 from io import BytesIO
 from pathlib import Path
 
@@ -33,69 +34,106 @@ class Inputs:
     settings: dict
 
 
+class InputError(ValueError):
+    """A correction safe to display without quoting uploaded cells or paths."""
+
+
+def reject(name, field, mask, fix):
+    rows = np.flatnonzero(mask)
+    if rows.size:
+        raise InputError(f"{name} row {rows[0] + 2}, {field}: {fix}")
+
+
 def validate(tables):
-    """Fail before modeling: no silent coercion, missing keys or duplicate invoices."""
+    """Use spreadsheet row numbers, including the header, regardless of index labels."""
     clean = {}
     for name, columns in SCHEMAS.items():
-        if name not in tables or not set(columns).issubset(tables[name].columns):
-            raise ValueError(f"{name}: required columns are {', '.join(columns)}")
+        if name not in tables:
+            raise InputError(f"{name}: add the missing table")
+        missing = [col for col in columns if col not in tables[name]]
+        if missing:
+            raise InputError(f"{name}: add required columns {', '.join(missing)}")
         df = tables[name][columns].copy()
-        if df.isna().any().any():
-            raise ValueError(f"{name}: blank values are not allowed")
+        for col in columns:
+            reject(name, col, df[col].isna() | df[col].astype(str).str.strip().eq(""),
+                   "fill in the blank cell")
         key = "key" if name == "settings" else "id"
-        if df[key].astype(str).str.strip().eq("").any() or df[key].duplicated().any():
-            raise ValueError(f"{name}: IDs/keys must be nonblank and unique")
+        reject(name, key, df[key].astype(str).str.strip().duplicated(), "use a unique ID or key")
         for col in ("date", "due_date"):
             if col in df:
-                try:
-                    df[col] = pd.to_datetime(df[col], format="%Y-%m-%d", errors="raise").dt.normalize()
-                except (ValueError, TypeError) as exc:
-                    raise ValueError(f"{name}: invalid ISO date") from exc
+                dates = pd.to_datetime(df[col], format="%Y-%m-%d", errors="coerce")
+                reject(name, col, dates.isna(), "use YYYY-MM-DD")
+                df[col] = dates.dt.normalize()
         for col in ("amount", "principal", "interest"):
             if col in df:
-                try:
-                    df[col] = pd.to_numeric(df[col], errors="raise").astype(float)
-                except (ValueError, TypeError) as exc:
-                    raise ValueError(f"{name}: {col} must be numeric") from exc
-                if not np.isfinite(df[col]).all() or (df[col] < 0).any():
-                    raise ValueError(f"{name}: {col} must be finite and nonnegative")
+                values = pd.to_numeric(df[col], errors="coerce").astype(float)
+                reject(name, col, ~np.isfinite(values) | (values < 0), "enter a finite nonnegative number")
+                df[col] = values
         clean[name] = df
-    raw = dict(zip(clean["settings"].key, clean["settings"].value))
-    if set(raw) != set(DEFAULTS):
-        raise ValueError("settings: keys must exactly match the documented template")
-    try:
-        settings = {k: (pd.Timestamp(v).normalize() if k == "start_date" else float(v))
-                    for k, v in raw.items()}
-    except (TypeError, ValueError) as exc:
-        raise ValueError("settings: invalid value") from exc
-    if pd.isna(settings["start_date"]) or settings["start_date"].dayofweek != 0:
-        raise ValueError("start_date must be a Monday")
-    for k, v in settings.items():
-        if k != "start_date" and (not np.isfinite(v) or v < 0):
-            raise ValueError(f"settings: {k} must be finite and nonnegative")
-    for k in ("ar_advance", "inventory_advance", "gross_margin"):
-        if settings[k] > 1:
-            raise ValueError(f"settings: {k} must be between 0 and 1")
-    if settings["ltm_ebitda"] <= 0 or settings["sales_terms_days"] % 1:
-        raise ValueError("EBITDA must be positive and sales terms must be whole days")
+
+    config = clean["settings"]
+    missing = ", ".join(k for k in DEFAULTS if k not in set(config.key))
+    fix = "keys must exactly match the template"
+    if missing:
+        fix += f" (missing {missing})"
+    reject("settings", "key", ~config.key.isin(DEFAULTS), fix)
+    if missing:
+        raise InputError(f"settings: {fix}")
+
+    settings = {}
+    for row, (k, raw) in enumerate(config.itertuples(index=False, name=None), 2):
+        location = f"settings row {row}, value ({k})"
+        if k == "start_date":
+            if isinstance(raw, date):
+                value = pd.Timestamp(raw).normalize()
+            else:
+                value = pd.to_datetime(str(raw), format="%Y-%m-%d", errors="coerce")
+            if pd.isna(value) or value.dayofweek != 0:
+                raise InputError(f"{location}: enter a Monday in YYYY-MM-DD format")
+        else:
+            try:
+                value = float(raw)
+            except (TypeError, ValueError, OverflowError):
+                raise InputError(f"{location}: enter a number") from None
+            if not np.isfinite(value) or value < 0:
+                raise InputError(f"{location}: enter a finite nonnegative number")
+            if k in ("ar_advance", "inventory_advance", "gross_margin") and value > 1:
+                raise InputError(f"{location}: enter a fraction between 0 and 1")
+            if k == "ltm_ebitda" and value == 0:
+                raise InputError(f"{location}: enter positive EBITDA")
+            if k == "sales_terms_days" and value % 1:
+                raise InputError(f"{location}: enter whole days")
+        settings[k] = value
+
     if settings["opening_revolver"] > settings["facility_limit"]:
-        raise ValueError("opening revolver exceeds facility limit")
-    if not set(clean["ar"].cohort).issubset(COHORTS):
-        raise ValueError("ar: cohort must be core, slow or watch")
+        reject("settings", "value", config.key.eq("opening_revolver"),
+               "opening revolver exceeds facility limit")
+    reject("ar", "cohort", ~clean["ar"].cohort.isin(COHORTS), "choose core, slow or watch")
     for name in ("payroll", "debt", "capex"):
-        if (clean[name].date < settings["start_date"]).any():
-            raise ValueError(f"{name}: scheduled dates precede snapshot start")
-    if clean["debt"].principal.sum() > settings["opening_term_debt"]:
-        raise ValueError("scheduled principal exceeds opening term debt")
+        reject(name, "date", clean[name].date < settings["start_date"],
+               "scheduled dates cannot precede snapshot start")
+    reject("debt", "principal", clean["debt"].principal.cumsum() > settings["opening_term_debt"],
+           "scheduled principal exceeds opening term debt")
     clean["settings"] = pd.DataFrame([(k, v.date().isoformat() if k == "start_date" else v)
                                       for k, v in settings.items()], columns=["key", "value"])
     return Inputs(clean, settings)
 
 
+def read_csv(source, name):
+    try:
+        table = pd.read_csv(source, skip_blank_lines=False)
+    except (OSError, ValueError):
+        raise InputError(f"{name}.csv: check file, UTF-8 encoding, header and column count") from None
+    # An extra delimiter in the first record can make pandas silently infer an index.
+    if not isinstance(table.index, pd.RangeIndex):
+        raise InputError(f"{name}.csv: check for extra fields or unquoted commas")
+    return table
+
+
 def load(source):
     """Read a directory of named CSVs or an XLSX with six matching sheet names."""
     if isinstance(source, (str, Path)) and Path(source).is_dir():
-        return validate({name: pd.read_csv(Path(source) / f"{name}.csv") for name in SCHEMAS})
+        return validate({name: read_csv(Path(source) / f"{name}.csv", name) for name in SCHEMAS})
     if isinstance(source, bytes):
         source = BytesIO(source)
     return validate(pd.read_excel(source, sheet_name=None, engine="openpyxl"))
@@ -110,5 +148,5 @@ def load_uploads(files):
         if name in tables:
             raise ValueError(f"duplicate uploaded table: {name}")
         file.seek(0)
-        tables[name] = pd.read_csv(file)
+        tables[name] = read_csv(file, name)
     return validate(tables)

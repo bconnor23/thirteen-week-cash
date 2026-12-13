@@ -43,6 +43,42 @@ source .venv/bin/activate
 python -m pip install -e '.[dev]'
 ```
 
+## Check a snapshot before forecasting
+
+From the repository root, try either version of the same fictional snapshot.
+
+```bash
+cashflow --check --input examples
+cashflow --check --input examples/Inputs.xlsx
+```
+
+Compare the output with your source reports. Both examples have 90 receivables
+totaling $10,350,000 and 70 payables totaling $6,300,000. Of the receivables,
+48 were due before the first Monday. Those balances are still open. Counts use
+the source dates before collection delays or other scenario adjustments. The
+window includes the first Monday and the thirteenth Sunday. Totals include
+all rows, even those outside the window. Check empty schedules against your
+calendar. A pass cannot detect omitted invoices or prove that balances reconcile.
+
+The check reads the six source tables and exits without running a forecast,
+creating an output directory or changing inputs. Exit code 0 means validation
+passed. Exit code 2 means the check failed. Fix the first reported issue and
+rerun. For example, change the first amount in a **copy** of `ar.csv` to
+`-1` and check that folder. The expected diagnostic is
+
+```text
+Input error: ar row 2, amount: enter a finite nonnegative number
+```
+
+Row 1 is the header. CSV rows count logical records, including blank rows.
+Unreadable files may only have file-level guidance. The check omits record
+identifiers and names. Treat dates and aggregate totals as sensitive.
+Run demo generation, scenario flags and weekly close separately.
+
+See [Contributing](CONTRIBUTING.md) for tests and safe issue examples.
+
+## Run the forecast
+
 Launch the dashboard from the repository root:
 
 ```bash
@@ -173,8 +209,8 @@ The prior forecast is never mutated. The Streamlit sidebar supports the same wor
 ## Verification and reproducibility
 
 ```bash
-pytest                 # model, input, workbook, CLI and Streamlit AppTest checks
-ruff check .
+python -m pytest       # model, input, workbook, CLI and Streamlit AppTest checks
+python -m ruff check --select E4,E7,E9,F .
 python docs/build.py   # rebuild all synthetic examples and static preview HTML
 python -m playwright install chromium
 python docs/capture.py # capture optional HTML dashboard previews as separate PNGs
@@ -183,18 +219,17 @@ python docs/capture.py # capture optional HTML dashboard previews as separate PN
 Tests include hand-calculated collection timing, independent AR and cash reconciliations,
 all eight scenarios, capacity caps, overadvances, cash shortfalls, credit thresholds, invalid
 inputs, actuals rebasing, immutable priors, CSV/XLSX parity, formula-injection safety and workbook
-formula caches/styles. Streamlit AppTest executes all eight cases when Streamlit is installed;
-it explicitly skips when the dependency is absent. CI installs all dependencies, requires at
-least 85% package coverage and runs on Python 3.11 and 3.12. CI configuration is included; no
-hosted CI run has been initiated as part of this local-only build.
+formula caches/styles. The local suite enforces at least 85% package coverage.
 
-**Build-environment limitation:** package downloads were unavailable during preparation.
-The local core suite was run using preinstalled pandas, NumPy, XlsxWriter, openpyxl and pytest.
-Streamlit runtime/AppTest and the hosted CI workflow remain for a dependency-enabled environment.
-The README screenshots are actual exported workbooks rendered locally with a spreadsheet renderer;
-formula recalculation was also checked in that renderer. Native Excel execution was not tested.
-Chrome launch and the computer-use host were unavailable, so dashboard screenshot capture is
-provided as a reproducible optional script, with HTML previews included for immediate inspection.
+**Verified December 13, 2026** on macOS with Python 3.9.6. The package installed
+from source and all 80 tests passed, including eight Streamlit AppTest scenarios.
+Package coverage reached 98.94%. The installed CLI checked both example formats,
+rejected a malformed amount and exported a forecast outside the checkout.
+See [verification details](docs/Verification.md) for scope and limitations.
+
+This repository has no hosted CI workflow. Native Excel, browser capture and
+other Python versions were outside this run. The screenshots show workbook
+exports rendered locally. The HTML previews are generated separately.
 
 ## Architecture
 

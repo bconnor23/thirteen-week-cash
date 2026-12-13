@@ -1,4 +1,4 @@
-"""Real Streamlit runtime checks; CI installs Streamlit via the dev environment."""
+"""Exercise all eight scenarios in the local Streamlit runtime."""
 import pytest
 
 pytest.importorskip("streamlit", reason="Streamlit is required for actual dashboard runtime tests")

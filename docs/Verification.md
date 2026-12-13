@@ -1,6 +1,24 @@
 # Local verification
 
-Verified December 4, 2026. All data are synthetic.
+## December 13, 2026
+
+All checks used synthetic data on macOS with Python 3.9.6.
+
+| Check | Observed result |
+| --- | --- |
+| Local package installation | Installed from source with development dependencies in a fresh virtual environment. `pip check` found no broken requirements. |
+| `python -m pytest -q` | 80 passed, including all eight Streamlit AppTest cases. No skips. |
+| pytest-cov | 98.94% package statement coverage against an 85% minimum |
+| Installed command outside checkout | CSV and XLSX checks returned identical output and exit 0. A text amount returned exit 2 with the row and field. Source bytes and directory contents stayed unchanged. Normal forecast export succeeded. |
+| `python -m ruff check --select E4,E7,E9,F .` | Passed the listed rules. Broader local lint settings also flag pre-existing style and loop-closure issues outside the preflight changes. |
+
+No hosted CI workflow is included. Other Python versions, native Excel and
+browser capture were outside this run.
+
+## December 4, 2026 baseline
+
+The original verification recorded the following observations before the
+read-only check was added. The December 13 run supersedes its test counts.
 
 | Check | Observed result |
 | --- | --- |
@@ -15,16 +33,7 @@ Verified December 4, 2026. All data are synthetic.
 | Recalculation | Changed engine receipt snapshot flows through receipts and ending cash in formula summary |
 | Screenshots | Base/stress workbook views rendered locally and inspected; all source/method views reviewed |
 | Supplementary execution trace | 504 of 507 Python bytecode-associated source lines executed (99.4%); separate from coverage.py |
-| Hosted CI / Ruff / native Excel | Configured or documented, **not run locally** |
-| Dashboard browser capture | Blocked: local Chrome launch and computer-use browser host unavailable |
 
-The local test command disabled pytest-cov options because the coverage plugin was unavailable.
-The supplementary trace counted executed package lines; it is not represented as a coverage.py
-report. CI installs the development dependencies, runs Ruff and pytest-cov with an 85% minimum,
-and executes the real Streamlit AppTest suite on Python 3.11 and 3.12.
-
-The checked-in PNGs show actual exported workbooks. The companion HTML files are separate
-static previews generated from the same forecasting engine. Neither is presented as evidence
-of a live Streamlit session. Screenshots were generated with a local spreadsheet renderer;
-the repository's optional Playwright script can capture the HTML views in a browser-enabled
-environment. No publication, deployment, push, or hosted CI run was performed.
+The earlier environment lacked pytest-cov and Streamlit. The trace above
+was a separate measurement. The checked-in PNGs show workbook exports rendered
+locally. The HTML files are static previews generated from the same engine.
